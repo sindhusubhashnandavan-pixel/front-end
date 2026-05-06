@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digit Classifier</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #2a2a3a;
+      --accent: #e8ff47;
+      --accent2: #ff4f7b;
+      --text: #f0f0f8;
+      --muted: #6b6b88;
+      --canvas-bg: #ffffff;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(232,255,71,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(232,255,71,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Radial glow */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 700px;
+      height: 500px;
+      background: radial-gradient(ellipse, rgba(232,255,71,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .tag {
+      display: inline-block;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      padding: 0.25rem 0.75rem;
+      border-radius: 2px;
+      margin-bottom: 1.2rem;
+    }
+
+    h1 {
+      font-size: clamp(2.5rem, 8vw, 4rem);
+      font-weight: 800;
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+    }
+
+    h1 span {
+      display: block;
+      color: var(--accent);
+      -webkit-text-stroke: 0px;
+    }
+
+    h1 .outline {
+      -webkit-text-stroke: 1.5px rgba(240,240,248,0.4);
+      color: transparent;
+    }
+
+    .subtitle {
+      margin-top: 1rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-family: 'Space Mono', monospace;
+      letter-spacing: 0.02em;
+    }
+
+    /* Main card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2rem;
+      animation: fadeUp 0.7s 0.15s ease both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2), transparent);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.6rem 1.2rem;
+      cursor: pointer;
+      position: relative;
+      transition: color 0.2s;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+    }
+
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: -1px; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    /* Canvas panel */
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Draw canvas */
+    .canvas-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .canvas-container {
+      position: relative;
+      border: 1.5px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      cursor: crosshair;
+      transition: border-color 0.2s;
+    }
+
+    .canvas-container:hover {
+      border-color: var(--accent);
+    }
+
+    #drawCanvas {
+      display: block;
+      background: var(--canvas-bg);
+      touch-action: none;
+    }
+
+    .canvas-hint {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+    }
+
+    .canvas-actions {
+      display: flex;
+      gap: 0.75rem;
+      width: 100%;
+    }
+
+    /* Upload panel */
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 4px;
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(232,255,71,0.03);
+    }
+
+    .upload-zone input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.75rem;
+      display: block;
+      opacity: 0.6;
+    }
+
+    .upload-zone p {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    .upload-zone p strong {
+      color: var(--accent);
+      font-weight: 400;
+    }
+
+    #previewImg {
+      max-width: 100%;
+      max-height: 200px;
+      display: none;
+      margin: 1rem auto 0;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* Buttons */
+    .btn {
+      flex: 1;
+      padding: 0.7rem 1.2rem;
+      border: none;
+      border-radius: 3px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0a0a0f;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #f5ff7a;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(232,255,71,0.25);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+
+    .predict-btn {
+      width: 100%;
+      margin-top: 1.5rem;
+      padding: 0.9rem;
+      font-size: 0.8rem;
+    }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(10,10,15,0.3);
+      border-top-color: #0a0a0f;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    /* Result */
+    #result {
+      margin-top: 1.75rem;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .result-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .result-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .result-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; bottom: 0;
+      width: 3px;
+      background: var(--accent);
+    }
+
+    .result-digit {
+      font-size: 5rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+      min-width: 70px;
+      text-align: center;
+    }
+
+    .result-meta {
+      flex: 1;
+    }
+
+    .result-meta .label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 0.3rem;
+    }
+
+    .result-meta .confidence-val {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Confidence bar */
+    .conf-bar-wrap {
+      margin-top: 0.6rem;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .conf-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 2px;
+      transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+      width: 0%;
+    }
+
+    /* Top-k probabilities */
+    .probs-grid {
+      margin-top: 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+    }
+
+    .prob-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 0.5rem 0.4rem;
+      text-align: center;
+      transition: border-color 0.2s;
+    }
+
+    .prob-item.top {
+      border-color: var(--accent);
+      background: rgba(232,255,71,0.04);
+    }
+
+    .prob-item .digit-num {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .prob-item.top .digit-num {
+      color: var(--accent);
+    }
+
+    .prob-item .prob-pct {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.6rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+    }
+
+    /* Error */
+    .error-card {
+      background: rgba(255,79,123,0.07);
+      border: 1px solid rgba(255,79,123,0.3);
+      border-radius: 4px;
+      padding: 1rem 1.25rem;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--accent2);
+      letter-spacing: 0.03em;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 2rem;
+      text-align: center;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.62rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      animation: fadeUp 0.7s 0.3s ease both;
+    }
+
+    .api-url-note {
+      display: inline-block;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 0.2rem 0.6rem;
+      color: var(--accent);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.62rem;
+      word-break: break-all;
+    }
+
+    /* Animations */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Responsive */
+    @media (max-width: 480px) {
+      .result-digit { font-size: 3.5rem; min-width: 50px; }
+      .probs-grid { grid-template-columns: repeat(5, 1fr); gap: 0.3rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div class="tag">Neural Network</div>
+    <h1>
+      <span class="outline">Digit</span>
+      <span>Classifier</span>
+    </h1>
+    <p class="subtitle">// Draw or upload a handwritten digit → get prediction</p>
+  </header>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="draw">Draw</button>
+      <button class="tab-btn" data-tab="upload">Upload</button>
+    </div>
+
+    <!-- Draw Panel -->
+    <div class="panel active" id="panel-draw">
+      <div class="canvas-wrap">
+        <div class="canvas-container">
+          <canvas id="drawCanvas" width="280" height="280"></canvas>
+        </div>
+        <span class="canvas-hint">Draw a single digit (0–9) in the box above</span>
+        <div class="canvas-actions">
+          <button class="btn btn-ghost" id="clearBtn">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload Panel -->
+    <div class="panel" id="panel-upload">
+      <div class="upload-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="image/*" />
+        <span class="upload-icon">⬆</span>
+        <p><strong>Click to upload</strong> or drag & drop</p>
+        <p style="margin-top:0.4rem">PNG, JPG, JPEG · 28×28 recommended</p>
+      </div>
+      <img id="previewImg" alt="Preview" />
+    </div>
+
+    <button class="btn btn-primary predict-btn" id="predictBtn">
+      Classify Digit
+    </button>
+  </div>
+
+  <!-- Result area -->
+  <div id="result" style="display:none;"></div>
+
+  <footer>
+    <p style="margin-bottom:0.5rem">Endpoint:</p>
+    <span class="api-url-note" id="endpointDisplay">API_URL/predict</span>
+  </footer>
+
+</div>
+
+<script>
+  // ─── CONFIG — Replace API_URL with your Render link ───────────────────────
+  const API_URL = "API_URL";
+  const ENDPOINT = `${API_URL}/predict`;
+  // ──────────────────────────────────────────────────────────────────────────
+
+  document.getElementById('endpointDisplay').textContent = ENDPOINT;
+
+  // ── Tab switching ──────────────────────────────────────────────────────────
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`panel-${btn.dataset.tab}`).classList.add('active');
+      hideResult();
+    });
+  });
+
+  // ── Canvas drawing ─────────────────────────────────────────────────────────
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  let drawing = false, hasDrawing = false;
+
+  function clearCanvas() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    hasDrawing = false;
+    hideResult();
+  }
+  clearCanvas();
+
+  function getPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const src = e.touches ? e.touches[0] : e;
+    return {
+      x: (src.clientX - r.left) * (canvas.width / r.width),
+      y: (src.clientY - r.top) * (canvas.height / r.height)
+    };
+  }
+
+  function startDraw(e) {
+    e.preventDefault();
+    drawing = true;
+    const p = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  }
+
+  function draw(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.lineWidth = 22;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#000000';
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    hasDrawing = true;
+  }
+
+  function stopDraw() { drawing = false; }
+
+  canvas.addEventListener('mousedown', startDraw);
+  canvas.addEventListener('mousemove', draw);
+  canvas.addEventListener('mouseup', stopDraw);
+  canvas.addEventListener('mouseleave', stopDraw);
+  canvas.addEventListener('touchstart', startDraw, { passive: false });
+  canvas.addEventListener('touchmove', draw, { passive: false });
+  canvas.addEventListener('touchend', stopDraw);
+
+  document.getElementById('clearBtn').addEventListener('click', clearCanvas);
+
+  // ── File upload ────────────────────────────────────────────────────────────
+  let uploadedFile = null;
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const previewImg = document.getElementById('previewImg');
+
+  fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file) return;
+    uploadedFile = file;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      previewImg.src = ev.target.result;
+      previewImg.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+    hideResult();
+  }
+
+  // ── Predict ────────────────────────────────────────────────────────────────
+  const predictBtn = document.getElementById('predictBtn');
+  const activeTab = () => document.querySelector('.tab-btn.active').dataset.tab;
+
+  predictBtn.addEventListener('click', async () => {
+    const tab = activeTab();
+
+    if (tab === 'draw' && !hasDrawing) {
+      showError('Please draw a digit first.');
+      return;
+    }
+    if (tab === 'upload' && !uploadedFile) {
+      showError('Please upload an image first.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      let blob;
+      if (tab === 'draw') {
+        blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      } else {
+        blob = uploadedFile;
+      }
+
+      const formData = new FormData();
+      formData.append('file', blob, 'digit.png');
+
+      const res = await fetch(ENDPOINT, {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Server error ${res.status}: ${errText}`);
+      }
+
+      const data = await res.json();
+      showResult(data);
+
+    } catch (err) {
+      showError(err.message || 'Network error. Check your API_URL and CORS settings.');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // ── UI helpers ─────────────────────────────────────────────────────────────
+  function setLoading(on) {
+    predictBtn.disabled = on;
+    predictBtn.innerHTML = on
+      ? `<span class="spinner"></span>Classifying…`
+      : 'Classify Digit';
+  }
+
+  function hideResult() {
+    const el = document.getElementById('result');
+    el.style.display = 'none';
+    el.innerHTML = '';
+  }
+
+  function showResult(data) {
+    // Supports: { prediction, confidence, probabilities }
+    // or:       { digit, confidence, probabilities }
+    // or:       { class, score }
+    const digit = data.prediction ?? data.digit ?? data.class ?? data.label ?? '?';
+    const rawConf = data.confidence ?? data.score ?? data.probability ?? null;
+    const confPct = rawConf !== null ? Math.round(rawConf * (rawConf <= 1 ? 100 : 1)) : null;
+    const probs = data.probabilities ?? data.scores ?? null; // array of 10
+
+    const el = document.getElementById('result');
+    el.style.display = 'block';
+
+    let probsHTML = '';
+    if (probs && probs.length === 10) {
+      const topIdx = probs.indexOf(Math.max(...probs));
+      probsHTML = `
+        <div style="margin-top:0.5rem;">
+          <div class="result-label">All probabilities</div>
+          <div class="probs-grid">
+            ${probs.map((p, i) => `
+              <div class="prob-item ${i === topIdx ? 'top' : ''}">
+                <div class="digit-num">${i}</div>
+                <div class="prob-pct">${(p * (p <= 1 ? 100 : 1)).toFixed(1)}%</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="result-label">Prediction Result</div>
+      <div class="result-card">
+        <div class="result-digit">${digit}</div>
+        <div class="result-meta">
+          <div class="label">Predicted Digit</div>
+          <div style="font-size:1rem; font-weight:700; color:var(--text);">Class ${digit}</div>
+          ${confPct !== null ? `
+            <div class="label" style="margin-top:0.8rem">Confidence</div>
+            <div class="confidence-val">${confPct}%</div>
+            <div class="conf-bar-wrap">
+              <div class="conf-bar" id="confBar"></div>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+      ${probsHTML}
+    `;
+
+    // Animate confidence bar
+    if (confPct !== null) {
+      requestAnimationFrame(() => {
+        const bar = document.getElementById('confBar');
+        if (bar) bar.style.width = `${confPct}%`;
+      });
+    }
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('result');
+    el.style.display = 'block';
+    el.innerHTML = `<div class="error-card">⚠ ${msg}</div>`;
+  }
+</script>
+</body>
+</html>
